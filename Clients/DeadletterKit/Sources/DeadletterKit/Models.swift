@@ -43,6 +43,16 @@ public struct Mailbox: Sendable, Codable, Hashable, Identifiable {
     public var totalEmails: Int
     public var unreadEmails: Int
 
+    public init(id: String, name: String, parentId: String? = nil, role: String? = nil, sortOrder: Int = 0, totalEmails: Int = 0, unreadEmails: Int = 0) {
+        self.id = id
+        self.name = name
+        self.parentId = parentId
+        self.role = role
+        self.sortOrder = sortOrder
+        self.totalEmails = totalEmails
+        self.unreadEmails = unreadEmails
+    }
+
     /// Standard mailboxes first, in a conventional order, then the rest by sort order and name.
     public static func ordered(_ mailboxes: [Mailbox]) -> [Mailbox] {
         let roles = ["inbox", "drafts", "sent", "archive", "junk", "trash"]
@@ -69,6 +79,23 @@ public struct EmailSummary: Sendable, Codable, Hashable, Identifiable {
     public var receivedAt: Date
     public var hasAttachment: Bool
 
+    public init(
+        id: String, threadId: String, mailboxIds: [String: Bool] = [:], keywords: [String: Bool] = [:],
+        from: [EmailAddress]? = nil, to: [EmailAddress]? = nil, subject: String? = nil, preview: String = "",
+        receivedAt: Date, hasAttachment: Bool = false
+    ) {
+        self.id = id
+        self.threadId = threadId
+        self.mailboxIds = mailboxIds
+        self.keywords = keywords
+        self.from = from
+        self.to = to
+        self.subject = subject
+        self.preview = preview
+        self.receivedAt = receivedAt
+        self.hasAttachment = hasAttachment
+    }
+
     public var isSeen: Bool { keywords["$seen"] == true }
     public var isFlagged: Bool { keywords["$flagged"] == true }
     public var isDraft: Bool { keywords["$draft"] == true }
@@ -82,6 +109,13 @@ public struct Attachment: Sendable, Hashable, Identifiable {
     public var name: String?
     public var type: String
     public var size: Int
+
+    public init(blobId: String, name: String?, type: String, size: Int) {
+        self.blobId = blobId
+        self.name = name
+        self.type = type
+        self.size = size
+    }
 
     public var id: String { blobId }
 }
@@ -100,6 +134,23 @@ public struct EmailDetail: Sendable, Hashable, Identifiable {
     /// The HTML body, when the message has one.
     public var htmlBody: String?
     public var attachments: [Attachment]
+
+    public init(
+        summary: EmailSummary, cc: [EmailAddress] = [], bcc: [EmailAddress] = [], replyTo: [EmailAddress] = [],
+        sentAt: Date? = nil, messageId: [String] = [], references: [String] = [], textBody: String,
+        htmlBody: String? = nil, attachments: [Attachment] = []
+    ) {
+        self.summary = summary
+        self.cc = cc
+        self.bcc = bcc
+        self.replyTo = replyTo
+        self.sentAt = sentAt
+        self.messageId = messageId
+        self.references = references
+        self.textBody = textBody
+        self.htmlBody = htmlBody
+        self.attachments = attachments
+    }
 
     public var id: String { summary.id }
 }

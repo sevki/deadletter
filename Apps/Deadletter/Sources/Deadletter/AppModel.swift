@@ -185,3 +185,20 @@ final class AppModel {
         total = max(0, total - 1)
     }
 }
+
+#if !os(Android)
+extension AppModel {
+    /// A model filled with `PreviewData`, with no client: for previews and
+    /// the snapshot tests, which must not touch the network.
+    static func preview(signedIn: Bool = true, emails: [EmailSummary] = PreviewData.emails) -> AppModel {
+        let model = AppModel()
+        guard signedIn else { return model }
+        model.phase = .signedIn(username: "jane@example.com")
+        model.mailboxes = PreviewData.mailboxes
+        model.selectedMailbox = PreviewData.mailboxes.first
+        model.emails = emails
+        model.total = emails.count
+        return model
+    }
+}
+#endif

@@ -4,6 +4,11 @@
 # adds DeadletterKit as a dependency. Needs macOS with Skip installed.
 #
 #   Apps/Deadletter/Scripts/generate.sh [output directory, default Apps/deadletter-app]
+#
+# With WITH_SNAPSHOT_TESTS=1 it also adds the DeadletterSnapshotTests target
+# (Snapshots/DeadletterSnapshotTests.swift, on SnapshotPreviews), which
+# Scripts/snapshots.sh runs. It is left out otherwise so the Android build
+# never resolves SnapshotPreviews, which is Apple-only.
 set -euo pipefail
 
 app_dir="$(cd "$(dirname "$0")/.." && pwd)"
@@ -43,25 +48,14 @@ EOF
 
 # DeadletterKit, relative to the generated package.
 kit="$(python3 -c 'import os, sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$apps_dir/../Clients/DeadletterKit" "$out")"
-python3 - "$out/Package.swift" "$kit" <<'EOF'
-import re, sys
-
-path, kit = sys.argv[1], sys.argv[2]
-source = open(path).read()
-
-# The package-level dependencies list is the first `dependencies: [` after `products:`.
-products = source.index("products:")
-start = source.index("dependencies: [", products) + len("dependencies: [")
-source = source[:start] + f'\n        .package(path: "{kit}"),' + source[start:]
-
-# The Deadletter target's own dependencies.
-target = re.search(r'\.target\(\s*name:\s*"Deadletter"\s*,\s*dependencies:\s*\[', source)
-if not target:
-    sys.exit("could not find the Deadletter target's dependencies in Package.swift")
-source = source[:target.end()] + '\n            .product(name: "DeadletterKit", package: "DeadletterKit"),' + source[target.end():]
-
-open(path, "w").write(source)
-EOF
+snapshots="${WITH_SNAPSHOT_TESTS:-0}"
+if [ "$snapshots" = 1 ]; then
+    mkdir -p "$out/Tests/DeadletterSnapshotTests"
+    cp "$app_dir/Snapshots/DeadletterSnapshotTests.swift" "$out/Tests/DeadletterSnapshotTests/"
+fi
+flags=()
+[ "$snapshots" = 1 ] && flags+=(--snapshot-tests)
+python3 "$app_dir/Scripts/patch_package.py" "$out/Package.swift" "$kit" ${flags[@]+"${flags[@]}"}
 
 echo "== patched Package.swift"
 cat "$out/Package.swift"

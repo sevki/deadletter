@@ -1,0 +1,91 @@
+name: Snapshots
+
+# UI snapshot tests for the iOS app, with SnapshotPreviews: every #Preview
+# in Apps/Deadletter is rendered on one pinned simulator and compared with
+# the goldens committed in Apps/Deadletter/Snapshots/Goldens.
+#
+# - Pull requests: compare, upload the diffs as the `snapshot-diffs`
+#   artifact, write a summary, and fail when anything changed.
+# - Run workflow (workflow_dispatch) on a branch: render the snapshots and
+#   commit them to that branch as its new goldens.
+on:
+  pull_request:
+    paths: ["Apps/**", "Clients/**", "Assets/**", ".github/workflows/snapshots.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snapshots-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOLDENS: Apps/Deadletter/Snapshots/Goldens
+  # Goldens only match renders from the same simulator, OS and Xcode.
+  SNAPSHOT_DEVICE: iPhone 17 Pro
+
+jobs:
+  snapshots:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Update snapshot goldens' || 'UI snapshot diffs' }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The PR's own head, not the merge commit, so goldens committed
+          # to the branch are the ones compared against.
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+
+      - name: Select the newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          xcrun simctl list devices available | grep "$SNAPSHOT_DEVICE"
+
+      # Skip itself is needed to generate the project; the Android SDK isn't.
+      - uses: skiptools/actions/setup-skip@v1
+
+      - name: Generate the project with the snapshot test target
+        run: WITH_SNAPSHOT_TESTS=1 Apps/Deadletter/Scripts/generate.sh
+
+      - name: Render the snapshots
+        run: Apps/Deadletter/Scripts/snapshots.sh Apps/deadletter-app "$RUNNER_TEMP/rendered"
+
+      - name: Compare with the goldens
+        if: github.event_name == 'pull_request'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
+          status=0
+          "$RUNNER_TEMP/venv/bin/python" Apps/Deadletter/Scripts/compare_snapshots.py \
+            "$GOLDENS" "$RUNNER_TEMP/rendered" "$RUNNER_TEMP/snapshot-diffs" || status=$?
+          cat "$RUNNER_TEMP/snapshot-diffs/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: snapshot-diffs
+          path: ${{ runner.temp }}/snapshot-diffs
+          if-no-files-found: ignore
+
+      - name: Commit the new goldens
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          rm -rf "$GOLDENS"
+          mkdir -p "$GOLDENS"
+          cp -R "$RUNNER_TEMP/rendered/." "$GOLDENS/"
+          git add -A "$GOLDENS"
+          if git diff --cached --quiet; then
+            echo "The goldens are already up to date." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Update UI snapshot goldens" -m "Rendered on $SNAPSHOT_DEVICE by run ${GITHUB_RUN_ID}."
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "Committed $(git diff --stat HEAD~1 --shortstat) to ${GITHUB_REF_NAME}." | tee -a "$GITHUB_STEP_SUMMARY"

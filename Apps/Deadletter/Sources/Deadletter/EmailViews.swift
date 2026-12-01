@@ -106,8 +106,9 @@ struct EmailView: View {
     let summary: EmailSummary
     let compose: (Draft) -> Void
     @Environment(\.dismiss) var dismiss
-    @State var detail: EmailDetail?
-    @State var savedFile: URL?
+    /// Loaded when the view appears, unless given (as previews do).
+    @State var detail: EmailDetail? = nil
+    @State var savedFile: URL? = nil
 
     var body: some View {
         ScrollView {
@@ -169,7 +170,10 @@ struct EmailView: View {
                 }
             }
         }
-        .task { detail = await model.open(summary) }
+        .task {
+            // Previews pass the message in; otherwise load it (and mark it read).
+            if detail == nil { detail = await model.open(summary) }
+        }
     }
 
     private var currentUser: String? {
