@@ -7,6 +7,15 @@ struct RootView: View {
     @State var model = AppModel()
 
     var body: some View {
+        if let screen = SnapshotScreen.requested {
+            // A debug build launched by the Android snapshot test.
+            screen.view
+        } else {
+            app
+        }
+    }
+
+    var app: some View {
         Group {
             switch model.phase {
             case .signedOut, .signingIn:

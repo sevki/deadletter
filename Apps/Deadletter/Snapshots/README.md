@@ -1,25 +1,28 @@
 # UI snapshots
 
-The app's screens are snapshot-tested with [SnapshotPreviews](https://github.com/getsentry/SnapshotPreviews), the open-source library, run in this repository's own CI. The images and diffs never leave GitHub.
+The app's screens are snapshot-tested on both platforms in this repository's own CI. The images and diffs never leave GitHub, and no hosted service is involved.
 
-- **What's rendered:** every `#Preview` in `Sources/Deadletter/Previews.swift`. The previews use fixed sample data (`PreviewData`) and no network client, so each render comes out the same.
-- **How:** `Scripts/generate.sh` with `WITH_SNAPSHOT_TESTS=1` adds the `DeadletterSnapshotTests` target (`DeadletterSnapshotTests.swift`, a `SnapshotTest` subclass) to the generated project. `Scripts/snapshots.sh` runs it on one pinned simulator (iPhone 17 Pro) and collects the PNGs.
-- **Goldens:** `Goldens/`, committed to git.
+- **What's rendered:** the screens in `Sources/Deadletter/SnapshotScreens.swift` (`SnapshotScreen`). They use fixed sample data (`PreviewData`) and no network client, so each render comes out the same.
+- **iOS:** each screen is a `#Preview` (`Sources/Deadletter/Previews.swift`) rendered by [SnapshotPreviews](https://github.com/getsentry/SnapshotPreviews), the open-source library. `Scripts/generate.sh` with `WITH_SNAPSHOT_TESTS=1` adds the `DeadletterSnapshotTests` target (`DeadletterSnapshotTests.swift`, a `SnapshotTest` subclass). `Scripts/snapshots.sh` runs it on one pinned simulator (iPhone 17 Pro) and collects the PNGs.
+- **Android:** the app is launched on an emulator with `DEADLETTER_SNAPSHOT_SCREEN` set to a screen's name, so `RootView` shows just that screen. `Scripts/generate.sh` with `WITH_ANDROID_SNAPSHOT_TESTS=1` adds the instrumented test that does this for each screen and takes a screenshot (`Android/ScreenSnapshotTest.kt`). `Scripts/android-snapshots.sh` runs it on a Pixel 7 emulator (API 34, x86_64) with a fixed status bar and collects the PNGs.
+- **Goldens:** `Goldens/iOS/` and `Goldens/Android/`, committed to git.
 
 ## On a pull request
 
-The **Snapshots** workflow (`.github/workflows/snapshots.yml`) renders the previews and compares them with `Goldens/` using `Scripts/compare_snapshots.py`:
+The **Snapshots** workflow (`.github/workflows/snapshots.yml`) has one job per platform. Each renders the screens and compares them with that platform's goldens using `Scripts/compare_snapshots.py`:
 
 - The job summary lists each changed, added and removed snapshot.
-- The `snapshot-diffs` artifact has a golden | rendered | diff image for each one, with changed pixels in red.
+- The `snapshot-diffs-ios` and `snapshot-diffs-android` artifacts have a golden | rendered | diff image for each one, with changed pixels in red.
 - The check fails if anything changed.
 
 ## Updating the goldens
 
-If the changes are intended, open **Actions → Snapshots → Run workflow**, choose the branch, and run it. It renders the snapshots on the same simulator and commits them to that branch as `Goldens/`. That push doesn't start CI by itself (pushes made with the workflow's own token never do), so re-run the PR's **Snapshots** check, or push another commit, to see it pass. To add a screen, add a `#Preview` to `Previews.swift`, then run the workflow to record it.
+If the changes are intended, open **Actions → Snapshots → Run workflow**, choose the branch, and run it. Both jobs render the screens on the same simulator and emulator and commit them to that branch as `Goldens/iOS` and `Goldens/Android`. That push doesn't start CI by itself (pushes made with the workflow's own token never do), so re-run the PR's **Snapshots** checks, or push another commit, to see them pass.
+
+To add a screen, add a case to `SnapshotScreen`, a `#Preview` for it in `Previews.swift`, and its name to the list in `Android/ScreenSnapshotTest.kt`, then run the workflow to record it.
 
 ## Notes
 
-- **iOS only.** SnapshotPreviews renders SwiftUI previews on Apple platforms, so the Android build is not snapshot-tested. Android would need its own tool, such as Roborazzi or Paparazzi on the generated Compose code.
-- **Same environment.** Goldens only match renders from the same simulator model, iOS version and Xcode. After the runner image changes them, re-record the goldens.
+- **Same environment.** Goldens only match renders from the same simulator or emulator image, OS version and toolchain. After the runner image changes any of them, re-record the goldens.
 - **Thresholds.** Changes below `compare_snapshots.py`'s thresholds are ignored: a 16/255 difference per channel, or 0.05% of a snapshot's pixels.
+- **Why not Roborazzi or Paparazzi.** They render Compose on the JVM (Robolectric or layoutlib), but in Skip Fuse mode the views are driven by Swift compiled into native Android libraries, which only load on a real device or emulator.

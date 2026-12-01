@@ -1,13 +1,16 @@
 name: Snapshots
 
-# UI snapshot tests for the iOS app, with SnapshotPreviews: every #Preview
-# in Apps/Deadletter is rendered on one pinned simulator and compared with
-# the goldens committed in Apps/Deadletter/Snapshots/Goldens.
+# UI snapshot tests for the app. Each platform renders the same fixed
+# screens (Sources/Deadletter/SnapshotScreens.swift) and compares them with
+# its goldens committed under Apps/Deadletter/Snapshots/Goldens:
 #
-# - Pull requests: compare, upload the diffs as the `snapshot-diffs`
-#   artifact, write a summary, and fail when anything changed.
-# - Run workflow (workflow_dispatch) on a branch: render the snapshots and
-#   commit them to that branch as its new goldens.
+# - iOS: SnapshotPreviews renders every #Preview on a pinned simulator.
+# - Android: an instrumented test screenshots each screen on an emulator.
+#
+# On pull requests each job compares, uploads its diffs as an artifact, writes
+# a summary, and fails when anything changed. Run workflow
+# (workflow_dispatch) on a branch renders both and commits them to that
+# branch as its new goldens.
 on:
   pull_request:
     paths: ["Apps/**", "Clients/**", "Assets/**", ".github/workflows/snapshots.yml"]
@@ -22,16 +25,17 @@ concurrency:
 
 env:
   GOLDENS: Apps/Deadletter/Snapshots/Goldens
-  # Goldens only match renders from the same simulator, OS and Xcode.
-  SNAPSHOT_DEVICE: iPhone 17 Pro
 
 jobs:
-  snapshots:
-    name: ${{ github.event_name == 'workflow_dispatch' && 'Update snapshot goldens' || 'UI snapshot diffs' }}
+  ios:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Update iOS goldens' || 'iOS snapshot diffs' }}
     runs-on: macos-26
     timeout-minutes: 60
     permissions:
       contents: write
+    env:
+      # Goldens only match renders from the same simulator, OS and Xcode.
+      SNAPSHOT_DEVICE: iPhone 17 Pro
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,35 +61,64 @@ jobs:
 
       - name: Compare with the goldens
         if: github.event_name == 'pull_request'
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
-          status=0
-          "$RUNNER_TEMP/venv/bin/python" Apps/Deadletter/Scripts/compare_snapshots.py \
-            "$GOLDENS" "$RUNNER_TEMP/rendered" "$RUNNER_TEMP/snapshot-diffs" || status=$?
-          cat "$RUNNER_TEMP/snapshot-diffs/summary.md" >> "$GITHUB_STEP_SUMMARY"
-          exit $status
+        run: Apps/Deadletter/Scripts/ci-snapshots.sh compare iOS
 
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name == 'pull_request'
         with:
-          name: snapshot-diffs
+          name: snapshot-diffs-ios
           path: ${{ runner.temp }}/snapshot-diffs
           if-no-files-found: ignore
 
       - name: Commit the new goldens
         if: github.event_name == 'workflow_dispatch'
-        run: |
-          rm -rf "$GOLDENS"
-          mkdir -p "$GOLDENS"
-          cp -R "$RUNNER_TEMP/rendered/." "$GOLDENS/"
-          git add -A "$GOLDENS"
-          if git diff --cached --quiet; then
-            echo "The goldens are already up to date." | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -q -m "Update UI snapshot goldens" -m "Rendered on $SNAPSHOT_DEVICE by run ${GITHUB_RUN_ID}."
-          git push origin "HEAD:${GITHUB_REF_NAME}"
-          echo "Committed $(git diff --stat HEAD~1 --shortstat) to ${GITHUB_REF_NAME}." | tee -a "$GITHUB_STEP_SUMMARY"
+        run: Apps/Deadletter/Scripts/ci-snapshots.sh commit iOS "$SNAPSHOT_DEVICE"
+
+  android:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Update Android goldens' || 'Android snapshot diffs' }}
+    # An Intel runner: the Apple silicon ones can't run the Android emulator.
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    env:
+      # Goldens only match renders from the same emulator image and device.
+      API_LEVEL: 34
+      DEVICE_PROFILE: pixel_7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+
+      - uses: skiptools/actions/setup-skip@v1
+        with:
+          install-swift-android-sdk: true
+
+      - name: Generate the project with the snapshot test
+        run: WITH_ANDROID_SNAPSHOT_TESTS=1 Apps/Deadletter/Scripts/generate.sh
+
+      - name: Render the snapshots on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          arch: x86_64
+          target: google_apis
+          profile: ${{ env.DEVICE_PROFILE }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: Apps/Deadletter/Scripts/android-snapshots.sh Apps/deadletter-app "$RUNNER_TEMP/rendered"
+
+      - name: Compare with the goldens
+        if: github.event_name == 'pull_request'
+        run: Apps/Deadletter/Scripts/ci-snapshots.sh compare Android
+
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: snapshot-diffs-android
+          path: ${{ runner.temp }}/snapshot-diffs
+          if-no-files-found: ignore
+
+      - name: Commit the new goldens
+        if: github.event_name == 'workflow_dispatch'
+        run: Apps/Deadletter/Scripts/ci-snapshots.sh commit Android "$DEVICE_PROFILE, API $API_LEVEL"

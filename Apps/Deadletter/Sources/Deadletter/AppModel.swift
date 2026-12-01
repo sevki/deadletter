@@ -186,7 +186,6 @@ final class AppModel {
     }
 }
 
-#if !os(Android)
 extension AppModel {
     /// A model filled with `PreviewData`, with no client: for previews and
     /// the snapshot tests, which must not touch the network.
@@ -201,4 +200,3 @@ extension AppModel {
         return model
     }
 }
-#endif

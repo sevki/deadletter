@@ -8,7 +8,8 @@
 # With WITH_SNAPSHOT_TESTS=1 it also adds the DeadletterSnapshotTests target
 # (Snapshots/DeadletterSnapshotTests.swift, on SnapshotPreviews), which
 # Scripts/snapshots.sh runs. It is left out otherwise so the Android build
-# never resolves SnapshotPreviews, which is Apple-only.
+# never resolves SnapshotPreviews, which is Apple-only. WITH_ANDROID_SNAPSHOT_TESTS=1
+# adds the Android equivalent, an instrumented test (see below).
 set -euo pipefail
 
 app_dir="$(cd "$(dirname "$0")/.." && pwd)"
@@ -59,3 +60,29 @@ python3 "$app_dir/Scripts/patch_package.py" "$out/Package.swift" "$kit" ${flags[
 
 echo "== patched Package.swift"
 cat "$out/Package.swift"
+
+# With WITH_ANDROID_SNAPSHOT_TESTS=1, the instrumented test that renders the
+# snapshot screens on an emulator (Snapshots/Android, run by
+# Scripts/android-snapshots.sh), and the AndroidX test libraries it needs.
+if [ "${WITH_ANDROID_SNAPSHOT_TESTS:-0}" = 1 ]; then
+    tests="$out/Android/app/src/androidTest/kotlin/dev/deadletter/snapshots"
+    mkdir -p "$tests"
+    cp "$app_dir/Snapshots/Android/ScreenSnapshotTest.kt" "$tests/"
+    cat >> "$out/Android/app/build.gradle.kts" <<'EOF'
+
+// Added by Apps/Deadletter/Scripts/generate.sh for the snapshot test.
+android {
+    defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+}
+
+dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+}
+EOF
+    echo "== patched Android/app/build.gradle.kts"
+    cat "$out/Android/app/build.gradle.kts"
+fi
