@@ -1,11 +1,8 @@
 #if !os(Android)
 import SkipFuseUI
 
-// Xcode previews of the snapshot screens (SnapshotScreens.swift).
-// SnapshotPreviews renders each one to a PNG in CI
-// (.github/workflows/snapshots.yml), compared with the goldens in
-// Apps/Deadletter/Snapshots/Goldens/iOS. The display names match
-// SnapshotScreen's, which the Android snapshots use as their image names.
+// Xcode previews of the snapshot screens (SnapshotScreens.swift), which the
+// UI snapshot tests render in CI (see Apps/Deadletter/Snapshots).
 
 #Preview("Sign in") { SnapshotScreen.signIn.view }
 #Preview("Mailboxes") { SnapshotScreen.mailboxes.view }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Renders every #Preview in the app to PNGs with SnapshotPreviews: runs the
+# Renders the app's snapshot screens to PNGs with SnapshotPreviews: runs the
 # DeadletterSnapshotTests target of a project generated with
 # WITH_SNAPSHOT_TESTS=1 Scripts/generate.sh, on one pinned simulator, and
 # collects the images (no JSON sidecars) into <output directory>.

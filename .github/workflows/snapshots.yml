@@ -4,7 +4,8 @@ name: Snapshots
 # screens (Sources/Deadletter/SnapshotScreens.swift) and compares them with
 # its goldens committed under Apps/Deadletter/Snapshots/Goldens:
 #
-# - iOS: SnapshotPreviews renders every #Preview on a pinned simulator.
+# - iOS: a test renders each screen on a pinned simulator with
+#   SnapshotPreviews' renderer.
 # - Android: an instrumented test screenshots each screen on an emulator.
 #
 # On pull requests each job compares, uploads its diffs as an artifact, writes
@@ -18,10 +19,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: snapshots-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   GOLDENS: Apps/Deadletter/Snapshots/Goldens

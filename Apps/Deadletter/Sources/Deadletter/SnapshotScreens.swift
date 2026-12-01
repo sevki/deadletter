@@ -5,7 +5,8 @@ import DeadletterKit
 // The screens the UI snapshot tests render, on fixed sample data with no
 // client, so each render is the same on every run:
 //
-// - iOS: each is a #Preview (Previews.swift) that SnapshotPreviews renders.
+// - iOS: the DeadletterSnapshotTests target (Snapshots/) renders each with
+//   SnapshotPreviews' renderer. Previews.swift has them as #Previews too.
 // - Android: the app launched with DEADLETTER_SNAPSHOT_SCREEN set to a
 //   screen's name shows just that screen. The instrumented test that
 //   Scripts/generate.sh adds (Snapshots/Android) sets it and screenshots
