@@ -45,6 +45,14 @@ jobs:
           path: build/worker
           if-no-files-found: error
 
+      # The unstripped module, to turn function indices in stack traces
+      # back into Swift names.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worker-symbols
+          path: build/worker-symbols
+          if-no-files-found: error
+
   e2e:
     name: End-to-end (wrangler dev)
     needs: swift

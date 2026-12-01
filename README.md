@@ -43,7 +43,7 @@ npm ci && npm run test:e2e           # the built worker under wrangler dev
 
 ## Deploying
 
-The release build is about 16 MB of wasm (4.7 MB gzipped). That's over the Workers Free plan's 3 MB script limit, so deploying needs the Workers Paid plan (10 MB).
+`Scripts/build.sh` strips the release build's DWARF debug info and `name` section. That takes the upload from 16 MB (4.7 MB gzipped) down to 9.3 MB, which is 2.8 MB gzipped as wrangler measures it. That fits the Workers Free plan's 3 MB limit, but with only about 190 KB to spare, so a larger worker will need the Paid plan (10 MB). Because the names are stripped, stack traces show wasm function indices. The unstripped module is kept at `build/worker-symbols/WorkerKit.wasm` (CI artifact `worker-symbols`) for looking those up. Set `NO_STRIP=1` to skip stripping.
 
 ### With the button
 

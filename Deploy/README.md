@@ -6,7 +6,7 @@ This branch holds a prebuilt [deadletter](https://github.com/sevki/flaremail) wo
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/sevki/flaremail/tree/deploy)
 
-The deploy flow creates the R2 bucket and the Durable Objects and asks for `ADMIN_TOKEN`. The Workers Paid plan is required, because the worker is about 4.7 MB gzipped.
+The deploy flow creates the R2 bucket and the Durable Objects and asks for `ADMIN_TOKEN`. The worker is stripped of debug symbols and is about 2.8 MB gzipped, so it fits the Workers Free plan's 3 MB limit.
 
 After deploying:
 
