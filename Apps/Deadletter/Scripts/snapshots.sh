@@ -23,8 +23,13 @@ xcodebuild -list -workspace Project.xcworkspace
 scheme="$(xcodebuild -list -json -workspace Project.xcworkspace | python3 -c '
 import json, sys
 schemes = json.load(sys.stdin)["workspace"]["schemes"]
-package = [s for s in schemes if s.endswith("-Package")]
-print(package[0] if package else next((s for s in schemes if "Deadletter" in s), schemes[0]))
+# Xcode makes a scheme per test target; the library schemes have no test action.
+for preferred in ["DeadletterSnapshotTests", *[s for s in schemes if s.endswith("-Package")]]:
+    if preferred in schemes:
+        print(preferred)
+        break
+else:
+    raise SystemExit(f"no scheme runs DeadletterSnapshotTests; schemes: {schemes}")
 ')"
 echo "Testing scheme $scheme on $device"
 
