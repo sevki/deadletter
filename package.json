@@ -1,0 +1,30 @@
+{
+  "name": "deadletter",
+  "private": true,
+  "description": "deadletter, prebuilt: an email provider on Cloudflare Workers (JMAP, Email Routing, R2, Durable Objects).",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.160.1"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ADMIN_TOKEN": {
+        "description": "The admin console's password (`/admin`), at least 16 characters. Generate one with `openssl rand -hex 32`."
+      },
+      "MAIL": {
+        "description": "R2 bucket for message sources and attachments."
+      },
+      "MAILBOXES": {
+        "description": "Durable Objects: one SQLite-backed mailbox per account."
+      },
+      "DIRECTORY": {
+        "description": "Durable Object: domains, accounts, aliases and app tokens."
+      },
+      "SEND_EMAIL": {
+        "description": "Outbound mail. Without **Email Sending** on your domain it can only send to verified destination addresses."
+      }
+    }
+  }
+}
