@@ -8,5 +8,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift package --allow-writing-to-package-directory worker-build --product FlareMailWasm "$@" -- --build-system native
+swift package --allow-writing-to-package-directory worker-build --product DeadletterWasm "$@" -- --build-system native
 ls -l build/worker

@@ -2,19 +2,19 @@
 
 import PackageDescription
 
-// A JMAP client for flaremail (or any JMAP server), over Foundation's
+// A JMAP client for deadletter (or any JMAP server), over Foundation's
 // URLSession and nothing else, so it builds for iOS, macOS, Linux and, under
 // Skip Fuse, Android. Its tests live in the server package
 // (Tests/JMAPTests/ClientTests.swift), which runs it against the real JMAP
 // server code in process.
 let package = Package(
-    name: "FlareMailKit",
+    name: "DeadletterKit",
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
-        .library(name: "FlareMailKit", targets: ["FlareMailKit"]),
+        .library(name: "DeadletterKit", targets: ["DeadletterKit"]),
     ],
     targets: [
-        .target(name: "FlareMailKit"),
+        .target(name: "DeadletterKit"),
     ],
     swiftLanguageModes: [.v6]
 )

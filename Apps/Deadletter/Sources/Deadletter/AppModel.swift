@@ -1,11 +1,11 @@
 import Foundation
 import Observation
 import SkipFuse
-import FlareMailKit
+import DeadletterKit
 
 /// The app's state: the signed-in account, its mailboxes, and the list and
 /// message being shown. Views observe it; every server call goes through
-/// FlareMailKit's `JMAPClient`.
+/// DeadletterKit's `JMAPClient`.
 @MainActor @Observable
 final class AppModel {
     enum Phase: Equatable {

@@ -19,7 +19,7 @@ enum HTTP {
     }
 
     static func unauthorized() -> Response {
-        problem(401, "Authentication required").withHeader("www-authenticate", "Basic realm=\"flaremail\", charset=\"UTF-8\"")
+        problem(401, "Authentication required").withHeader("www-authenticate", "Basic realm=\"deadletter\", charset=\"UTF-8\"")
     }
 
     static func html(_ page: String, status: Int = 200) -> Response {

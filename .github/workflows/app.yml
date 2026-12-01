@@ -1,14 +1,14 @@
 name: App
 
 # Builds the Skip (iOS and Android) app: generates its project with
-# `skip init` (Apps/FlareMail/Scripts/generate.sh), then builds the iOS app
+# `skip init` (Apps/Deadletter/Scripts/generate.sh), then builds the iOS app
 # for the simulator with xcodebuild and the Android app with `skip export`.
 on:
   push:
     branches: [main]
-    paths: ["Apps/**", "Clients/**", ".github/workflows/app.yml"]
+    paths: ["Apps/**", "Clients/**", "Assets/**", ".github/workflows/app.yml"]
   pull_request:
-    paths: ["Apps/**", "Clients/**", ".github/workflows/app.yml"]
+    paths: ["Apps/**", "Clients/**", "Assets/**", ".github/workflows/app.yml"]
   workflow_dispatch:
 
 permissions:
@@ -34,13 +34,13 @@ jobs:
           install-swift-android-sdk: 'true'
 
       - name: Generate the project
-        run: Apps/FlareMail/Scripts/generate.sh
+        run: Apps/Deadletter/Scripts/generate.sh
 
       - name: Build for iOS (simulator)
-        working-directory: Apps/flaremail-app
+        working-directory: Apps/deadletter-app
         run: |
           xcodebuild -list -workspace Project.xcworkspace
-          scheme=$(xcodebuild -list -json -workspace Project.xcworkspace | python3 -c 'import json, sys; s = json.load(sys.stdin)["workspace"]["schemes"]; print(next((x for x in s if "FlareMail" in x and "Tests" not in x), s[0]))')
+          scheme=$(xcodebuild -list -json -workspace Project.xcworkspace | python3 -c 'import json, sys; s = json.load(sys.stdin)["workspace"]["schemes"]; print(next((x for x in s if "Deadletter" in x and "Tests" not in x), s[0]))')
           echo "Building scheme $scheme"
           xcodebuild build \
             -workspace Project.xcworkspace -scheme "$scheme" \
@@ -49,15 +49,15 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
       - name: Build for Android
-        working-directory: Apps/flaremail-app
+        working-directory: Apps/deadletter-app
         run: skip export --debug -d ../../build/app-export --verbose
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: flaremail-app
+          name: deadletter-app
           path: |
             build/app-export
-            Apps/flaremail-app
-            !Apps/flaremail-app/.build
+            Apps/deadletter-app
+            !Apps/deadletter-app/.build
           if-no-files-found: warn

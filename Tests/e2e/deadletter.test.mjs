@@ -16,7 +16,7 @@ let wrangler;
 let output = "";
 
 before(async () => {
-  const persist = mkdtempSync(join(tmpdir(), "flaremail-e2e-"));
+  const persist = mkdtempSync(join(tmpdir(), "deadletter-e2e-"));
   wrangler = spawn(
     "npx",
     ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", persist,
@@ -163,7 +163,7 @@ test("drafts are sent through the send_email binding and filed in Sent", async (
     ["Email/set", { accountId, create: { d: {
       mailboxIds: { [role("drafts")]: true }, keywords: { $draft: true, $seen: true },
       from: [{ name: "Jane", email: "jane@example.com" }], to: [{ email: "bob@example.net" }],
-      subject: "Hello Bob", bodyValues: { t: { value: "Sent from flaremail." } }, textBody: [{ partId: "t", type: "text/plain" }],
+      subject: "Hello Bob", bodyValues: { t: { value: "Sent from deadletter." } }, textBody: [{ partId: "t", type: "text/plain" }],
     } } }, "e"],
     ["EmailSubmission/set", { accountId,
       create: { s: { identityId: identities.list[0].id, emailId: "#d" } },
@@ -182,7 +182,7 @@ test("API tokens authenticate as bearer credentials", async () => {
   });
   assert.equal(response.status, 201);
   const { token } = await response.json();
-  assert.match(token, /^fm_/);
+  assert.match(token, /^dl_/);
   const sessionResponse = await fetch(`${BASE}/jmap/session`, { headers: { authorization: `Bearer ${token}` } });
   assert.equal(sessionResponse.status, 200);
   assert.equal((await fetch(`${BASE}/auth/token`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } })).status, 204);

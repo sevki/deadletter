@@ -1,5 +1,5 @@
 import SkipFuseUI
-import FlareMailKit
+import DeadletterKit
 
 /// The app's top-level view: sign-in, or the mailbox browser.
 /// The generated `ContentView` shows this.
@@ -49,7 +49,7 @@ struct SignInView: View {
                     SecureField("Password or app token", text: $password)
                         .textContentType(.password)
                 } footer: {
-                    Text("Sign in with your flaremail address, or any JMAP account.")
+                    Text("Sign in with your deadletter address, or any JMAP account.")
                 }
                 Section {
                     Button {
@@ -64,7 +64,7 @@ struct SignInView: View {
                     .disabled(server.isEmpty || username.isEmpty || password.isEmpty || model.phase == .signingIn)
                 }
             }
-            .navigationTitle("flaremail")
+            .navigationTitle("deadletter")
             .onAppear {
                 if server.isEmpty { server = model.savedServer }
                 if username.isEmpty { username = model.savedUsername }

@@ -1,6 +1,10 @@
-# flaremail
+<p align="center"><img src="Assets/deadletter.png" alt="deadletter: a ghost rising out of an airmail envelope" width="360"></p>
+
+# deadletter
 
 An email provider that runs entirely on Cloudflare, written in Swift with [WorkerKit](https://github.com/sevki/WorkerKit).
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/sevki/flaremail/tree/deploy)
 
 - **Receiving**: Cloudflare Email Routing hands each message to the worker's `email` handler. The worker resolves the recipient (accounts, aliases, `+subaddresses`, catch-alls) and stores the message. Unknown recipients are rejected at SMTP time.
 - **Reading and sending**: a [JMAP](https://jmap.io) server (RFC 8620 core, RFC 8621 mail, submission and vacation response). JMAP runs over HTTPS, so it is the client protocol a Worker can serve. Workers can't accept the raw TCP that IMAP and SMTP submission need.
@@ -19,10 +23,12 @@ JMAP client ──HTTPS──▶ /jmap/api ──▶ MailboxObject(account) ─�
 |---|---|
 | `Sources/MailCore` | RFC 5322/MIME parsing and composition (encoded-words, RFC 2231 parameters, quoted-printable, base64, charsets, addresses, dates). It doesn't use Foundation, which keeps the wasm small. |
 | `Sources/JMAP` | The JMAP server and the directory, written against small `SQLDatabase` / `BlobStore` / `MailTransport` protocols. |
-| `Sources/FlareMail` | The Worker: the `@Event(.fetch)` and `@Event(.email)` handlers, auth, the `MailboxObject` and `DirectoryObject` Durable Objects, R2/SQL/WebCrypto/`send_email` adapters, the pages. |
-| `Clients/FlareMailKit` | A Foundation-based JMAP client package for the apps (sign-in, mailboxes, paging, search, flags, moves, sending, attachments). |
-| `Apps/FlareMail` | The Skip (iOS and Android) app's SwiftUI sources and setup steps. It is not built yet; see its README. |
-| `Tests/MailCoreTests`, `Tests/JMAPTests` | Native tests. The JMAP tests run against real SQLite, and `ClientTests` runs FlareMailKit against that server in process. |
+| `Sources/Deadletter` | The Worker: the `@Event(.fetch)` and `@Event(.email)` handlers, auth, the `MailboxObject` and `DirectoryObject` Durable Objects, R2/SQL/WebCrypto/`send_email` adapters, the pages. |
+| `Clients/DeadletterKit` | A Foundation-based JMAP client package for the apps (sign-in, mailboxes, paging, search, flags, moves, sending, attachments). |
+| `Apps/Deadletter` | The Skip (iOS and Android) app's SwiftUI sources and project generator; CI builds it for both platforms. See its README. |
+| `Deploy/`, `Scripts/assemble-deploy.sh` | What the `deploy` branch holds besides the built worker: the Deploy to Cloudflare button's prebuilt package. |
+| `Assets/` | The logo, and the square app icon made from it. |
+| `Tests/MailCoreTests`, `Tests/JMAPTests` | Native tests. The JMAP tests run against real SQLite, and `ClientTests` runs DeadletterKit against that server in process. |
 | `Tests/e2e` | Runs the built worker under `wrangler dev`: provisioning, inbound mail, JMAP, uploads, sending, tokens and the web pages. |
 
 ## Building and testing
@@ -39,17 +45,23 @@ npm ci && npm run test:e2e           # the built worker under wrangler dev
 
 The release build is about 16 MB of wasm (4.7 MB gzipped). That's over the Workers Free plan's 3 MB script limit, so deploying needs the Workers Paid plan (10 MB).
 
+### With the button
+
+The **Deploy to Cloudflare** button above deploys the `deploy` branch. Cloudflare's deploy flow builds in Workers Builds, which has no Swift toolchain, so that branch holds a prebuilt worker instead of the source. After CI's tests pass on `main`, the `publish-deploy` job rebuilds the branch from the tested build with `Scripts/assemble-deploy.sh`. The deploy flow creates the R2 bucket and the Durable Objects and asks for `ADMIN_TOKEN`. Then continue from step 3 below.
+
+### By hand
+
 1. Create the bucket and set the admin secret (16+ characters):
 
    ```bash
-   npx wrangler r2 bucket create flaremail-mail
+   npx wrangler r2 bucket create deadletter-mail
    npx wrangler secret put ADMIN_TOKEN
    npx wrangler deploy
    ```
 
 2. Optionally set `PUBLIC_URL` in `wrangler.jsonc` (for example `https://mail.example.com`). Without it, JMAP session URLs use the request's own origin.
 3. Open `/admin`, sign in with the admin token, add your domain, and create accounts and aliases.
-4. In the Cloudflare dashboard, enable **Email Routing** for the domain and add a **catch-all** rule with the action **Send to a Worker** → `flaremail`. flaremail itself decides which addresses exist.
+4. In the Cloudflare dashboard, enable **Email Routing** for the domain and add a **catch-all** rule with the action **Send to a Worker** → `deadletter`. deadletter itself decides which addresses exist.
 5. Point a JMAP client at `https://<your worker>/.well-known/jmap` with your address and password. You can also create an app token on the account page, or with `POST /auth/token` using Basic auth.
 
 ### Outbound mail

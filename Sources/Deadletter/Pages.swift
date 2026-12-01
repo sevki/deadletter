@@ -54,7 +54,7 @@ struct Page<Content: HTML>: HTMLDocument {
 
     var body: some HTML {
         header {
-            strong { "flaremail" }
+            strong { "deadletter" }
             nav {
                 if let signedInAs {
                     span(.class("muted")) { signedInAs }
@@ -113,7 +113,7 @@ struct AccountView: HTML {
         h1 { name.isEmpty ? address : "\(name) · \(address)" }
         section {
             h2 { "Connect a mail client" }
-            p { "flaremail speaks JMAP. Point your client at the session URL and sign in with your address and password, or with an app token." }
+            p { "deadletter speaks JMAP. Point your client at the session URL and sign in with your address and password, or with an app token." }
             table {
                 tr { th { "Session URL" }; td { code { sessionURL } } }
                 tr { th { "Username" }; td { code { address } } }

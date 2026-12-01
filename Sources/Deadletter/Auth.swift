@@ -7,9 +7,9 @@ import WorkerKit
 /// session cookie) and for the administrator (the ADMIN_TOKEN secret).
 enum Auth {
     static let iterations = 100_000 // the Workers maximum for PBKDF2
-    static let sessionCookie = "fm_session"
-    static let adminCookie = "fm_admin"
-    static let tokenPrefix = "fm_"
+    static let sessionCookie = "dl_session"
+    static let adminCookie = "dl_admin"
+    static let tokenPrefix = "dl_"
 
     /// A successful sign-in, cached per isolate so that clients sending
     /// Basic credentials on every request don't pay for PBKDF2 each time.
@@ -112,7 +112,7 @@ enum Auth {
     /// The admin cookie: a hash of the secret, so the secret itself never
     /// sits in the browser.
     static func adminCookieValue(_ secret: String) async throws -> String {
-        try await JS.sha256Hex("flaremail-admin-cookie:" + secret)
+        try await JS.sha256Hex("deadletter-admin-cookie:" + secret)
     }
 
     // MARK: Cookies

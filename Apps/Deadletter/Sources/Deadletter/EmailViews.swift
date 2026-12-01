@@ -1,6 +1,6 @@
 import Foundation
 import SkipFuseUI
-import FlareMailKit
+import DeadletterKit
 
 /// A mailbox's messages, newest first, with search and swipe actions.
 struct EmailListView: View {

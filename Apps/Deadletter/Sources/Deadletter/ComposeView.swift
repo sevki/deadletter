@@ -1,6 +1,6 @@
 import Foundation
 import SkipFuseUI
-import FlareMailKit
+import DeadletterKit
 
 /// Writes and sends a message (new, or a reply prepared by `Draft.reply`).
 struct ComposeView: View {

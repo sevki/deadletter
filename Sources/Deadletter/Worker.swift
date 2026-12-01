@@ -165,7 +165,7 @@ func email(message: ForwardableEmailMessage, env: Env, ctx: Context) async throw
     }
     guard let route = try await DirectoryClient(env).call("resolve", ["recipient": .string(recipient)]).object,
           let context = AccountContext(directoryAccount: .object(route)) else {
-        JS.log("flaremail: rejected mail from \(sender) to unknown recipient \(recipient)")
+        JS.log("deadletter: rejected mail from \(sender) to unknown recipient \(recipient)")
         message.setReject("550 5.1.1 <\(recipient)>: Recipient address rejected: no such user")
         return
     }
@@ -182,7 +182,7 @@ func email(message: ForwardableEmailMessage, env: Env, ctx: Context) async throw
         message.setReject(error)
         return
     }
-    JS.log("flaremail: delivered \(raw.count) bytes from \(sender) to \(context.address)")
+    JS.log("deadletter: delivered \(raw.count) bytes from \(sender) to \(context.address)")
 
     // Forwarding targets must be verified destination addresses; a failure
     // to forward doesn't undo the delivery.
@@ -190,7 +190,7 @@ func email(message: ForwardableEmailMessage, env: Env, ctx: Context) async throw
         do {
             try await message.forward(address)
         } catch {
-            JS.error("flaremail: forwarding to \(address) failed: \(error)")
+            JS.error("deadletter: forwarding to \(address) failed: \(error)")
         }
     }
 }

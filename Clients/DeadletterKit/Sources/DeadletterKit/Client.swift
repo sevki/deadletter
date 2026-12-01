@@ -7,7 +7,7 @@ import FoundationNetworking
 public enum Credentials: Sendable, Hashable {
     /// The account's address and password (HTTP Basic).
     case password(username: String, password: String)
-    /// An app token (`fm_…`), sent as a bearer token.
+    /// An app token (`dl_…`), sent as a bearer token.
     case token(String)
 
     var authorization: String {
@@ -60,7 +60,7 @@ public enum JMAPError: Error, Sendable, Equatable, LocalizedError {
     }
 }
 
-/// A JMAP client for one flaremail (or any JMAP) account.
+/// A JMAP client for one deadletter (or any JMAP) account.
 ///
 ///     let client = JMAPClient(server: URL(string: "https://mail.example.com")!,
 ///                             credentials: .password(username: "jane@example.com", password: "…"))

@@ -36,7 +36,7 @@ enum WebRoutes {
 
     static func accountPage(_ req: Request, url: HTTP.URLParts, env: Env, notice: Notice? = nil, newToken: String? = nil, status: Int = 200) async throws -> Response {
         guard let user = try await Auth.user(req, env: env, allowCookie: true) else {
-            return HTTP.html(Page(title: "Sign in · flaremail", notice: notice) {
+            return HTTP.html(Page(title: "Sign in · deadletter", notice: notice) {
                 SignInForm(action: "/login", heading: "Sign in")
             }.render(), status: status)
         }
@@ -45,7 +45,7 @@ enum WebRoutes {
         let account = try await directory.call("account", ["address": .string(address)])
         let tokens = try await directory.call("tokens", ["address": .string(address)]).array ?? []
         let base = env.variable("PUBLIC_URL").map { $0.hasSuffix("/") ? String($0.dropLast()) : $0 } ?? url.origin
-        return HTTP.html(Page(title: "flaremail", signedInAs: address, signOutAction: "/logout", notice: notice) {
+        return HTTP.html(Page(title: "deadletter", signedInAs: address, signOutAction: "/logout", notice: notice) {
             AccountView(
                 address: address, name: account["name"]?.string ?? "", sessionURL: "\(base)/.well-known/jmap",
                 tokens: tokens.filter { $0["label"]?.string != "web session" }, newToken: newToken
@@ -60,7 +60,7 @@ enum WebRoutes {
         let directory = DirectoryClient(env)
         guard let stored = try await directory.call("passwordHash", ["address": .string(address)]).passwordHash,
               try await Auth.verify(password: password, against: stored) else {
-            return HTTP.html(Page(title: "Sign in · flaremail", notice: .error("That address and password don't match an account.")) {
+            return HTTP.html(Page(title: "Sign in · deadletter", notice: .error("That address and password don't match an account.")) {
                 SignInForm(action: "/login", heading: "Sign in")
             }.render(), status: 401)
         }
@@ -94,7 +94,7 @@ enum WebRoutes {
             return try await accountPage(req, url: url, env: env, notice: .error(failure.description), status: 400)
         }
         // Setting a password revoked every token, this session's included.
-        return HTTP.html(Page(title: "Sign in · flaremail", notice: .ok("Password changed. Sign in with your new password.")) {
+        return HTTP.html(Page(title: "Sign in · deadletter", notice: .ok("Password changed. Sign in with your new password.")) {
             SignInForm(action: "/login", heading: "Sign in")
         }.render())
     }
@@ -122,12 +122,12 @@ enum WebRoutes {
 
     static func adminPage(_ req: Request, env: Env, notice: Notice? = nil, status: Int = 200) async throws -> Response {
         guard env.secret("ADMIN_TOKEN") != nil else {
-            return HTTP.html(Page(title: "Admin · flaremail", notice: .error("Set the ADMIN_TOKEN secret (at least 16 characters) to enable administration.")) {
+            return HTTP.html(Page(title: "Admin · deadletter", notice: .error("Set the ADMIN_TOKEN secret (at least 16 characters) to enable administration.")) {
                 p { "wrangler secret put ADMIN_TOKEN" }
             }.render(), status: 503)
         }
         guard try await Auth.isAdmin(req, env: env) else {
-            return HTTP.html(Page(title: "Admin · flaremail", notice: notice) {
+            return HTTP.html(Page(title: "Admin · deadletter", notice: notice) {
                 SignInForm(action: "/admin/login", heading: "Administration", adminMode: true)
             }.render(), status: status)
         }
@@ -135,7 +135,7 @@ enum WebRoutes {
         let domains = try await directory.call("domains").strings ?? []
         let accounts = try await directory.call("accounts").array ?? []
         let aliases = try await directory.call("aliases").array ?? []
-        return HTTP.html(Page(title: "Admin · flaremail", signedInAs: "admin", signOutAction: "/admin/logout", notice: notice) {
+        return HTTP.html(Page(title: "Admin · deadletter", signedInAs: "admin", signOutAction: "/admin/logout", notice: notice) {
             AdminView(domains: domains, accounts: accounts, aliases: aliases)
         }.render(), status: status)
     }
