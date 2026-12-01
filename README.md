@@ -4,7 +4,7 @@
 
 An email provider that runs entirely on Cloudflare, written in Swift with [WorkerKit](https://github.com/sevki/WorkerKit).
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/sevki/flaremail/tree/deploy)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/sevki/deadletter/tree/deploy)
 
 - **Receiving**: Cloudflare Email Routing hands each message to the worker's `email` handler. The worker resolves the recipient (accounts, aliases, `+subaddresses`, catch-alls) and stores the message. Unknown recipients are rejected at SMTP time.
 - **Reading and sending**: a [JMAP](https://jmap.io) server (RFC 8620 core, RFC 8621 mail, submission and vacation response). JMAP runs over HTTPS, so it is the client protocol a Worker can serve. Workers can't accept the raw TCP that IMAP and SMTP submission need.
