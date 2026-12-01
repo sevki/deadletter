@@ -35,11 +35,10 @@ else:
 ')"
 echo "Testing scheme $scheme on $device"
 
-# SnapshotPreviews writes PNGs to SNAPSHOTS_EXPORT_DIR when the test runner
-# sees it: TEST_RUNNER_ is how xcodebuild forwards a variable to the runner,
-# SIMCTL_CHILD_ how simctl forwards one into the simulator. Without it, each
-# snapshot is a test attachment instead, so the result bundle is kept too.
-TEST_RUNNER_SNAPSHOTS_EXPORT_DIR="$export_dir" SIMCTL_CHILD_SNAPSHOTS_EXPORT_DIR="$export_dir" xcodebuild test \
+# Each snapshot becomes a test attachment, extracted from the result bundle
+# below. (SnapshotPreviews can also write PNGs to SNAPSHOTS_EXPORT_DIR, but
+# it then drops a snapshot that failed to render without failing its test.)
+xcodebuild test \
     -workspace Project.xcworkspace -scheme "$scheme" \
     -destination "platform=iOS Simulator,name=$device" \
     -only-testing:DeadletterSnapshotTests \
