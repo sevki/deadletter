@@ -1,16 +1,16 @@
-// flaremail on Cloudflare Workers.
+// deadletter on Cloudflare Workers.
 //
 // `Scripts/build.sh` writes build/worker/ (WorkerKit's worker.mjs, with the
 // fetch and email handlers and the Durable Object classes, and
 // WorkerKit.wasm); `no_bundle` uploads those files as-is.
 //
 // Before the first deploy:
-//   wrangler r2 bucket create flaremail-mail
+//   wrangler r2 bucket create deadletter-mail
 //   wrangler secret put ADMIN_TOKEN          (at least 16 characters)
 // then, for each domain, enable Email Routing and add a catch-all rule
 // that sends to this worker (see README.md).
 {
-  "name": "flaremail",
+  "name": "deadletter",
   "main": "build/worker/worker.mjs",
   "no_bundle": true,
   "find_additional_modules": true,
@@ -35,7 +35,7 @@
     { "tag": "v1", "new_sqlite_classes": ["MailboxObject", "DirectoryObject"] }
   ],
   "r2_buckets": [
-    { "binding": "MAIL", "bucket_name": "flaremail-mail" }
+    { "binding": "MAIL", "bucket_name": "deadletter-mail" }
   ],
   // Outbound mail. Without Cloudflare Email Sending, the binding can only
   // send to verified destination addresses of your account.

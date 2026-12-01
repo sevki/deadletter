@@ -1,0 +1,184 @@
+name: Snapshots
+
+# UI snapshot tests for the app. Each platform renders the same fixed
+# screens (Sources/Deadletter/SnapshotScreens.swift) and compares them with
+# its goldens committed under Apps/Deadletter/Snapshots/Goldens:
+#
+# - iOS: a test renders each screen on a pinned simulator with
+#   SnapshotPreviews' renderer.
+# - Android: Scripts/android-snapshots.sh launches the app on an emulator
+#   once per screen and screenshots it.
+#
+# On pull requests each job compares, uploads its diffs as an artifact, writes
+# a summary, and fails when anything changed. Run workflow
+# (workflow_dispatch) on a branch renders both and commits them to that
+# branch as its new goldens.
+on:
+  pull_request:
+    paths: ["Apps/**", "Clients/**", "Assets/**", ".github/workflows/snapshots.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GOLDENS: Apps/Deadletter/Snapshots/Goldens
+
+jobs:
+  ios:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Update iOS goldens' || 'iOS snapshot diffs' }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      # Goldens only match renders from the same simulator, OS and Xcode.
+      SNAPSHOT_DEVICE: iPhone 17 Pro
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The PR's own head, not the merge commit, so goldens committed
+          # to the branch are the ones compared against.
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+
+      - name: Select the newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          xcrun simctl list devices available | grep "$SNAPSHOT_DEVICE"
+
+      # Skip itself is needed to generate the project; the Android SDK isn't.
+      - uses: skiptools/actions/setup-skip@v1
+
+      - name: Generate the project with the snapshot test target
+        run: WITH_SNAPSHOT_TESTS=1 Apps/Deadletter/Scripts/generate.sh
+
+      - name: Render the snapshots
+        run: Apps/Deadletter/Scripts/snapshots.sh Apps/deadletter-app "$RUNNER_TEMP/rendered"
+
+      - name: Compare with the goldens
+        if: github.event_name == 'pull_request'
+        run: Apps/Deadletter/Scripts/ci-snapshots.sh compare iOS
+
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: snapshot-diffs-ios
+          path: ${{ runner.temp }}/snapshot-diffs
+          if-no-files-found: ignore
+
+      - name: Commit the new goldens
+        if: github.event_name == 'workflow_dispatch'
+        run: Apps/Deadletter/Scripts/ci-snapshots.sh commit iOS "$SNAPSHOT_DEVICE"
+
+  # The Android app is built on an Apple silicon Mac (Skip builds apps only
+  # on macOS) for x86_64, then run on an x86_64 emulator on Linux, which has
+  # KVM. GitHub's Apple silicon runners can't run the emulator, and Skip no
+  # longer installs on the Intel ones.
+  android-build:
+    name: Build the Android app for the emulator
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+
+      - name: Select the newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$xcode"
+
+      - uses: skiptools/actions/setup-skip@v1
+        with:
+          install-swift-android-sdk: 'true'
+
+      - name: Generate the project
+        run: Apps/Deadletter/Scripts/generate.sh
+
+      # Skip's build products (Swift for Android, the transpiled Kotlin and
+      # package checkouts), so dependencies aren't rebuilt from scratch.
+      - uses: actions/cache/restore@v4
+        with:
+          path: Apps/deadletter-app/.build
+          key: skip-android-x86_64-${{ github.run_id }}
+          restore-keys: skip-android-x86_64-
+
+      # Debug builds get native libraries for the host's ABI only unless
+      # SKIP_EXPORT_ARCHS says otherwise.
+      - name: Build the app for x86_64
+        env:
+          SKIP_EXPORT_ARCHS: x86_64
+        run: |
+          gradle -p Apps/deadletter-app/Android --no-daemon assembleDebug
+          mkdir -p "$RUNNER_TEMP/apks"
+          app=$(find Apps/deadletter-app -path '*outputs/apk/debug/*.apk' | head -n 1)
+          [ -n "$app" ] || { find Apps/deadletter-app -name '*.apk'; exit 1; }
+          cp "$app" "$RUNNER_TEMP/apks/app.apk"
+          unzip -l "$RUNNER_TEMP/apks/app.apk" | grep 'lib/' | awk '{print $4}' | cut -d/ -f2 | sort | uniq -c
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: Apps/deadletter-app/.build
+          key: skip-android-x86_64-${{ github.run_id }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-snapshot-apks
+          path: ${{ runner.temp }}/apks
+          if-no-files-found: error
+
+  android:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Update Android goldens' || 'Android snapshot diffs' }}
+    needs: android-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      # Goldens only match renders from the same emulator image and device.
+      API_LEVEL: 34
+      DEVICE_PROFILE: pixel_7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-snapshot-apks
+          path: ${{ runner.temp }}/apks
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Render the snapshots on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          arch: x86_64
+          target: google_apis
+          profile: ${{ env.DEVICE_PROFILE }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: Apps/Deadletter/Scripts/android-snapshots.sh "$RUNNER_TEMP/apks/app.apk" "$RUNNER_TEMP/rendered"
+
+      - name: Compare with the goldens
+        if: github.event_name == 'pull_request'
+        run: Apps/Deadletter/Scripts/ci-snapshots.sh compare Android
+
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: snapshot-diffs-android
+          path: ${{ runner.temp }}/snapshot-diffs
+          if-no-files-found: ignore
+
+      - name: Commit the new goldens
+        if: github.event_name == 'workflow_dispatch'
+        run: Apps/Deadletter/Scripts/ci-snapshots.sh commit Android "$DEVICE_PROFILE, API $API_LEVEL"

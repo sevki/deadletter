@@ -3,11 +3,11 @@ import Foundation
 import FoundationNetworking
 #endif
 import Testing
-import FlareMailKit
+import DeadletterKit
 import JMAP
 import MailCore
 
-/// Answers FlareMailKit's HTTP requests with the real JMAP server code, the
+/// Answers DeadletterKit's HTTP requests with the real JMAP server code, the
 /// way the worker's routes do, without a network.
 final class InProcessServer: HTTPTransport, @unchecked Sendable {
     let fixture: Fixture
@@ -68,7 +68,7 @@ final class InProcessServer: HTTPTransport, @unchecked Sendable {
         #expect(session.username == "jane@example.com")
         #expect(session.mailAccountID == "acc1")
 
-        let wrong = JMAPClient(server: URL(string: "https://mail.test")!, credentials: .token("fm_nope"), transport: server)
+        let wrong = JMAPClient(server: URL(string: "https://mail.test")!, credentials: .token("dl_nope"), transport: server)
         await #expect(throws: JMAPError.unauthorized) { try await wrong.connect() }
     }
 

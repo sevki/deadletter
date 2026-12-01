@@ -10,21 +10,33 @@ permissions:
 
 jobs:
   swift:
-    name: Swift tests and worker build
+    name: Swift tests
     runs-on: ubuntu-24.04
     container: swift:6.4-noble
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install SQLite (for the JMAP tests) and curl
+      - name: Install SQLite (for the JMAP tests)
         run: |
           apt-get update -q
-          apt-get install -y -q --no-install-recommends libsqlite3-dev curl ca-certificates
+          apt-get install -y -q --no-install-recommends libsqlite3-dev
 
       # --build-system native: SwiftPM 6.4's default swiftbuild backend
       # crashes during planning on Linux (see WorkerKit's CI).
       - name: swift test
         run: swift test --build-system native
+
+  wasm:
+    name: Worker (wasm) build
+    runs-on: ubuntu-24.04
+    container: swift:6.4-noble
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install curl
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends curl ca-certificates
 
       - name: Install the Swift SDK for WebAssembly
         env:
@@ -45,9 +57,17 @@ jobs:
           path: build/worker
           if-no-files-found: error
 
+      # The unstripped module, to turn function indices in stack traces
+      # back into Swift names.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worker-symbols
+          path: build/worker-symbols
+          if-no-files-found: error
+
   e2e:
     name: End-to-end (wrangler dev)
-    needs: swift
+    needs: wasm
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -60,11 +80,52 @@ jobs:
         with:
           name: worker
           path: build/worker
+      # jmaplib's CLI, a third-party JMAP client from jmap.io, for the
+      # interoperability test in Tests/e2e (pinned: its output is parsed).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install jmaplib
+        run: |
+          python -m venv "$RUNNER_TEMP/jmaplib"
+          "$RUNNER_TEMP/jmaplib/bin/pip" install --quiet "jmaplib[cli]==3.1.0"
+          echo "JMAP_CLI=$RUNNER_TEMP/jmaplib/bin/jmap" >> "$GITHUB_ENV"
       - run: npm run test:e2e
+
+  # The Deploy to Cloudflare button points at the `deploy` branch: Workers
+  # Builds can't compile Swift, so the branch holds this run's tested build
+  # (Scripts/assemble-deploy.sh) and is replaced on every push to main.
+  publish-deploy:
+    name: Publish the deploy branch
+    needs: [swift, wasm, e2e]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: worker
+          path: build/worker
+      - name: Assemble the prebuilt package
+        run: Scripts/assemble-deploy.sh "$RUNNER_TEMP/deploy"
+      - name: Replace the deploy branch
+        working-directory: ${{ runner.temp }}/deploy
+        run: |
+          git init -q -b deploy
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Prebuilt deadletter from ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" deploy
 
   deploy:
     name: Deploy to Cloudflare Workers
-    needs: [swift, e2e]
+    needs: [swift, wasm, e2e]
     # Set the repository variable CLOUDFLARE_DEPLOY_ENABLED=true and the
     # CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID secrets to deploy main.
     if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.CLOUDFLARE_DEPLOY_ENABLED == 'true'

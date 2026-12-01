@@ -121,7 +121,7 @@ public struct MessageBuilder: Sendable {
     }
 
     private func multipart(_ subtype: String, _ parts: [String]) -> String {
-        let boundary = "=_fm_\(boundarySeed())_\(subtype)"
+        let boundary = "=_dl_\(boundarySeed())_\(subtype)"
         var out = "Content-Type: multipart/\(subtype); boundary=\"\(boundary)\"\r\n\r\n"
         for part in parts {
             out += "--\(boundary)\r\n" + part

@@ -304,7 +304,7 @@ func message(subject: String, from: String = "alice@example.org", messageID: Str
         let fixture = try Fixture()
         let created = try await fixture.call("Mailbox/set", ["create": [
             "p": ["name": "Projects"],
-            "c": ["name": "Flaremail", "parentId": "#p"],
+            "c": ["name": "Deadletter", "parentId": "#p"],
         ]])
         let parent = try #require(created["created"]?["p"]?["id"]?.string)
         let duplicate = try await fixture.call("Mailbox/set", ["create": ["d": ["name": "projects"]]])
