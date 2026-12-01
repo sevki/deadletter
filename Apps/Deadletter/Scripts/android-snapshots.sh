@@ -36,6 +36,9 @@ echo "== installing the app and its test"
 adb install -r -t "$app_apk"
 adb install -r -t "$test_apk"
 
+echo "== installed"
+adb shell pm list packages | grep -i -e deadletter -e module || true
+adb shell pm list instrumentation
 runner="$(adb shell pm list instrumentation | tr -d '\r' | sed -n "s/^instrumentation:\(${app_id}[^ ]*\) (target=${app_id})$/\1/p" | head -n 1)"
 [ -n "$runner" ] || { echo "no instrumentation found for $app_id" >&2; adb shell pm list instrumentation; exit 1; }
 

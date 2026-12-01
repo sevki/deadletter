@@ -70,9 +70,14 @@ if [ "${WITH_ANDROID_SNAPSHOT_TESTS:-0}" = 1 ]; then
     cp "$app_dir/Snapshots/Android/ScreenSnapshotTest.kt" "$tests/"
     cat >> "$out/Android/app/build.gradle.kts" <<'EOF'
 
-// Added by Apps/Deadletter/Scripts/generate.sh for the snapshot test.
+// Added by Apps/Deadletter/Scripts/generate.sh for the snapshot test. The
+// application IDs are spelled out because the Skip plugin applies the real
+// one (from Skip.env) too late for the test APK, which otherwise targets
+// a placeholder package instead of the app.
 android {
     defaultConfig {
+        applicationId = "dev.deadletter.Deadletter"
+        testApplicationId = "dev.deadletter.Deadletter.test"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 }
