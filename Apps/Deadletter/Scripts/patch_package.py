@@ -4,7 +4,8 @@
 
 - DeadletterKit (a local package) as a dependency of the Deadletter target.
 - With --snapshot-tests: SnapshotPreviews, and a DeadletterSnapshotTests test
-  target (Tests/DeadletterSnapshotTests) linking its SnapshotPreviewsCore product.
+  target (Tests/DeadletterSnapshotTests) linking its SnapshotPreviewsCore and
+  SnapshotPreferences products.
 """
 import re
 import sys
@@ -33,7 +34,8 @@ def patch(source: str, kit: str, snapshot_tests: bool) -> str:
             raise SystemExit("could not find the package's targets list in Package.swift")
         source = (source[:targets.end()]
             + '\n        .testTarget(name: "DeadletterSnapshotTests", dependencies: ["Deadletter", '
-            + '.product(name: "SnapshotPreviewsCore", package: "SnapshotPreviews")]),'
+            + '.product(name: "SnapshotPreviewsCore", package: "SnapshotPreviews"), '
+            + '.product(name: "SnapshotPreferences", package: "SnapshotPreviews")]),'
             + source[targets.end():])
     return source
 

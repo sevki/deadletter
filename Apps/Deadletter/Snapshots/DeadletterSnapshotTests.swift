@@ -1,3 +1,4 @@
+import SnapshotPreferences
 import SnapshotPreviewsCore
 import SwiftUI
 import UIKit
@@ -14,7 +15,8 @@ import XCTest
 /// SnapshotPreviews' own SnapshotTest first rotates the window to each
 /// preview's orientation. These tests run in a plain test runner with no
 /// host app, where iOS 26 refuses the rotation and every render fails, so
-/// this calls the renderer directly at the simulator's own orientation.
+/// this calls the renderer directly at the simulator's own orientation, in
+/// its Core Animation mode.
 final class DeadletterSnapshotTest: XCTestCase {
     @MainActor
     func testScreens() throws {
@@ -26,7 +28,9 @@ final class DeadletterSnapshotTest: XCTestCase {
 
         var failures: [String] = []
         for screen in SnapshotScreen.allCases {
-            let view = screen.view
+            // Drawn from the layer tree: drawHierarchy needs the render
+            // server, which a test runner without a host app can't reach.
+            let view = screen.view.snapshotRenderingMode(.coreAnimation)
             let controller = view.makeExpandingView(layout: .device, window: window)
             var result: SnapshotResult?
             let rendered = expectation(description: screen.rawValue)
