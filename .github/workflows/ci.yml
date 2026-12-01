@@ -10,21 +10,33 @@ permissions:
 
 jobs:
   swift:
-    name: Swift tests and worker build
+    name: Swift tests
     runs-on: ubuntu-24.04
     container: swift:6.4-noble
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install SQLite (for the JMAP tests) and curl
+      - name: Install SQLite (for the JMAP tests)
         run: |
           apt-get update -q
-          apt-get install -y -q --no-install-recommends libsqlite3-dev curl ca-certificates
+          apt-get install -y -q --no-install-recommends libsqlite3-dev
 
       # --build-system native: SwiftPM 6.4's default swiftbuild backend
       # crashes during planning on Linux (see WorkerKit's CI).
       - name: swift test
         run: swift test --build-system native
+
+  wasm:
+    name: Worker (wasm) build
+    runs-on: ubuntu-24.04
+    container: swift:6.4-noble
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install curl
+        run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends curl ca-certificates
 
       - name: Install the Swift SDK for WebAssembly
         env:
@@ -55,7 +67,7 @@ jobs:
 
   e2e:
     name: End-to-end (wrangler dev)
-    needs: swift
+    needs: wasm
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -85,7 +97,7 @@ jobs:
   # (Scripts/assemble-deploy.sh) and is replaced on every push to main.
   publish-deploy:
     name: Publish the deploy branch
-    needs: [swift, e2e]
+    needs: [swift, wasm, e2e]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
@@ -113,7 +125,7 @@ jobs:
 
   deploy:
     name: Deploy to Cloudflare Workers
-    needs: [swift, e2e]
+    needs: [swift, wasm, e2e]
     # Set the repository variable CLOUDFLARE_DEPLOY_ENABLED=true and the
     # CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID secrets to deploy main.
     if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.CLOUDFLARE_DEPLOY_ENABLED == 'true'

@@ -1,8 +1,9 @@
 name: App
 
-# Builds the Skip (iOS and Android) app: generates its project with
-# `skip init` (Apps/Deadletter/Scripts/generate.sh), then builds the iOS app
-# for the simulator with xcodebuild and the Android app with `skip export`.
+# Builds the Skip app for iOS and for Android, as separate jobs that run in
+# parallel. Each generates the project with `skip init`
+# (Apps/Deadletter/Scripts/generate.sh); iOS builds for the simulator with
+# xcodebuild, Android with `skip export`.
 on:
   push:
     branches: [main]
@@ -14,11 +15,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  app:
-    name: Skip app (iOS and Android)
+  ios:
+    name: iOS app (simulator)
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -28,15 +33,13 @@ jobs:
           sudo xcode-select -s "$xcode"
           xcodebuild -version
 
-      # Skip, Gradle, the Android SDK and (for Fuse) the Swift SDK for Android.
+      # Skip itself, to generate the project; no Android toolchain.
       - uses: skiptools/actions/setup-skip@v1
-        with:
-          install-swift-android-sdk: 'true'
 
       - name: Generate the project
         run: Apps/Deadletter/Scripts/generate.sh
 
-      - name: Build for iOS (simulator)
+      - name: Build for the iOS simulator
         working-directory: Apps/deadletter-app
         run: |
           xcodebuild -list -workspace Project.xcworkspace
@@ -48,6 +51,35 @@ jobs:
             -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO
 
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deadletter-app-project
+          path: |
+            Apps/deadletter-app
+            !Apps/deadletter-app/.build
+          if-no-files-found: warn
+
+  android:
+    name: Android app (debug APK)
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select the newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$xcode"
+
+      # Skip, Gradle, the Android SDK and (for Fuse) the Swift SDK for Android.
+      - uses: skiptools/actions/setup-skip@v1
+        with:
+          install-swift-android-sdk: 'true'
+
+      - name: Generate the project
+        run: Apps/Deadletter/Scripts/generate.sh
+
       - name: Build for Android
         working-directory: Apps/deadletter-app
         run: skip export --debug -d ../../build/app-export --verbose
@@ -55,9 +87,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: deadletter-app
-          path: |
-            build/app-export
-            Apps/deadletter-app
-            !Apps/deadletter-app/.build
+          name: deadletter-android
+          path: build/app-export
           if-no-files-found: warn
