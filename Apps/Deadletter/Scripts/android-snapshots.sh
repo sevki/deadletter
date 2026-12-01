@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # Renders the Android snapshot screens on the running emulator and copies
-# the PNGs to an output directory. The project must have been generated with
-# WITH_ANDROID_SNAPSHOT_TESTS=1 (Scripts/generate.sh).
+# the PNGs to an output directory. Takes the debug app and its test APK from
+# a project generated with WITH_ANDROID_SNAPSHOT_TESTS=1 (Scripts/generate.sh)
+# and built for the emulator's ABI, e.g. on a Mac for an x86_64 emulator:
 #
-#   Apps/Deadletter/Scripts/android-snapshots.sh <generated project> <output dir>
+#   SKIP_EXPORT_ARCHS=x86_64 gradle -p Apps/deadletter-app/Android assembleDebug assembleDebugAndroidTest
+#
+#   Apps/Deadletter/Scripts/android-snapshots.sh <app.apk> <test.apk> <output dir>
 set -euo pipefail
 
-project="$(cd "$1" && pwd)"
-output="$2"
+app_apk="$1"
+test_apk="$2"
+output="$3"
 app_id="dev.deadletter.Deadletter"
 
 adb wait-for-device
@@ -28,8 +32,9 @@ for setting in window_animation_scale transition_animation_scale animator_durati
 done
 adb shell settings put secure show_ime_with_hard_keyboard 0
 
-echo "== building and installing the app and its test"
-gradle -p "$project/Android" --no-daemon installDebug installDebugAndroidTest
+echo "== installing the app and its test"
+adb install -r -t "$app_apk"
+adb install -r -t "$test_apk"
 
 runner="$(adb shell pm list instrumentation | tr -d '\r' | sed -n "s/^instrumentation:\(${app_id}[^ ]*\) (target=${app_id})$/\1/p" | head -n 1)"
 [ -n "$runner" ] || { echo "no instrumentation found for $app_id" >&2; adb shell pm list instrumentation; exit 1; }
@@ -38,7 +43,8 @@ echo "== running $runner"
 log="$(mktemp)"
 adb shell am instrument -w -e class dev.deadletter.snapshots.ScreenSnapshotTest "$runner" | tee "$log"
 if ! grep -q "^OK (" "$log"; then
-    echo "the snapshot test failed" >&2
+    echo "the snapshot test failed; the app's log:" >&2
+    adb logcat -d -t 300 >&2 || true
     exit 1
 fi
 

@@ -71,11 +71,57 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: Apps/Deadletter/Scripts/ci-snapshots.sh commit iOS "$SNAPSHOT_DEVICE"
 
+  # The Android app and its snapshot test are built on an Apple silicon Mac
+  # (Skip builds apps only on macOS) for x86_64, then run on an x86_64
+  # emulator on Linux, which has KVM. GitHub's Apple silicon runners can't
+  # run the emulator, and Skip no longer installs on the Intel ones.
+  android-build:
+    name: Build the Android snapshot test
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+
+      - name: Select the newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$xcode"
+
+      - uses: skiptools/actions/setup-skip@v1
+        with:
+          install-swift-android-sdk: 'true'
+
+      - name: Generate the project with the snapshot test
+        run: WITH_ANDROID_SNAPSHOT_TESTS=1 Apps/Deadletter/Scripts/generate.sh
+
+      # Debug builds get native libraries for the host's ABI only unless
+      # SKIP_EXPORT_ARCHS says otherwise.
+      - name: Build the app and its test for x86_64
+        env:
+          SKIP_EXPORT_ARCHS: x86_64
+        run: |
+          gradle -p Apps/deadletter-app/Android --no-daemon assembleDebug assembleDebugAndroidTest
+          mkdir -p "$RUNNER_TEMP/apks"
+          app=$(find Apps/deadletter-app -path '*outputs/apk/debug/*.apk' | head -n 1)
+          test=$(find Apps/deadletter-app -path '*outputs/apk/androidTest/debug/*.apk' | head -n 1)
+          [ -n "$app" ] && [ -n "$test" ] || { find Apps/deadletter-app -name '*.apk'; exit 1; }
+          cp "$app" "$RUNNER_TEMP/apks/app.apk"
+          cp "$test" "$RUNNER_TEMP/apks/test.apk"
+          unzip -l "$RUNNER_TEMP/apks/app.apk" | grep 'lib/' | awk '{print $4}' | cut -d/ -f2 | sort | uniq -c
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-snapshot-apks
+          path: ${{ runner.temp }}/apks
+          if-no-files-found: error
+
   android:
     name: ${{ github.event_name == 'workflow_dispatch' && 'Update Android goldens' || 'Android snapshot diffs' }}
-    # An Intel runner: the Apple silicon ones can't run the Android emulator.
-    runs-on: macos-15-intel
-    timeout-minutes: 90
+    needs: android-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     permissions:
       contents: write
     env:
@@ -87,12 +133,16 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.ref }}
 
-      - uses: skiptools/actions/setup-skip@v1
+      - uses: actions/download-artifact@v4
         with:
-          install-swift-android-sdk: true
+          name: android-snapshot-apks
+          path: ${{ runner.temp }}/apks
 
-      - name: Generate the project with the snapshot test
-        run: WITH_ANDROID_SNAPSHOT_TESTS=1 Apps/Deadletter/Scripts/generate.sh
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
 
       - name: Render the snapshots on an emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -103,7 +153,7 @@ jobs:
           profile: ${{ env.DEVICE_PROFILE }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: Apps/Deadletter/Scripts/android-snapshots.sh Apps/deadletter-app "$RUNNER_TEMP/rendered"
+          script: Apps/Deadletter/Scripts/android-snapshots.sh "$RUNNER_TEMP/apks/app.apk" "$RUNNER_TEMP/apks/test.apk" "$RUNNER_TEMP/rendered"
 
       - name: Compare with the goldens
         if: github.event_name == 'pull_request'
