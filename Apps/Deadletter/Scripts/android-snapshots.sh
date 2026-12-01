@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
 # Renders the Android snapshot screens on the running emulator and copies
-# the PNGs to an output directory. Takes the debug app and its test APK from
-# a project generated with WITH_ANDROID_SNAPSHOT_TESTS=1 (Scripts/generate.sh)
-# and built for the emulator's ABI, e.g. on a Mac for an x86_64 emulator:
+# the PNGs to an output directory. For each screen (SnapshotScreen in
+# Sources/Deadletter/SnapshotScreens.swift) it sets the
+# debug.deadletter.snapshot system property to the screen's name, starts
+# the app, which then shows just that screen, and takes a screenshot.
 #
-#   SKIP_EXPORT_ARCHS=x86_64 gradle -p Apps/deadletter-app/Android assembleDebug assembleDebugAndroidTest
+# The APK is a debug build for the emulator's ABI, e.g. built on a Mac for
+# an x86_64 emulator:
 #
-#   Apps/Deadletter/Scripts/android-snapshots.sh <app.apk> <test.apk> <output dir>
+#   SKIP_EXPORT_ARCHS=x86_64 gradle -p Apps/deadletter-app/Android assembleDebug
+#
+#   Apps/Deadletter/Scripts/android-snapshots.sh <app.apk> <output dir>
 set -euo pipefail
 
 app_apk="$1"
-test_apk="$2"
-output="$3"
+output="$2"
 app_id="dev.deadletter.Deadletter"
+# Keep in step with SnapshotScreen's cases.
+screens=("Sign in" "Mailboxes" "Inbox" "Inbox, empty" "Message" "Reply")
 
 adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
@@ -32,32 +37,33 @@ for setting in window_animation_scale transition_animation_scale animator_durati
 done
 adb shell settings put secure show_ime_with_hard_keyboard 0
 
-echo "== installing the app and its test"
+echo "== installing the app"
 adb install -r -t "$app_apk"
-adb install -r -t "$test_apk"
-
-echo "== installed"
-adb shell pm list packages | grep -i -e deadletter -e module || true
-adb shell pm list instrumentation
-runner="$(adb shell pm list instrumentation | tr -d '\r' | sed -n "s/^instrumentation:\(${app_id}[^ ]*\) (target=${app_id})$/\1/p" | head -n 1)"
-[ -n "$runner" ] || { echo "no instrumentation found for $app_id" >&2; adb shell pm list instrumentation; exit 1; }
-
-echo "== running $runner"
-log="$(mktemp)"
-adb shell am instrument -w -e class dev.deadletter.snapshots.ScreenSnapshotTest "$runner" | tee "$log"
-if ! grep -q "^OK (" "$log"; then
-    echo "the snapshot test failed; the app's log:" >&2
-    adb logcat -d -t 300 >&2 || true
-    exit 1
-fi
+activity="$(adb shell cmd package resolve-activity --brief "$app_id" | tr -d '\r' | tail -n 1)"
+echo "launcher activity: $activity"
+case "$activity" in */*) ;; *) echo "no launcher activity for $app_id" >&2; exit 1 ;; esac
 
 rm -rf "$output"
 mkdir -p "$output"
-adb exec-out run-as "$app_id" tar -C files -cf - snapshots | tar -xf - -C "$output" --strip-components 1
-count=$(find "$output" -name '*.png' | wc -l | tr -d ' ')
-if [ "$count" = 0 ]; then
-    echo "no snapshots were rendered" >&2
-    exit 1
-fi
-echo "== $count snapshots in $output"
+adb logcat -c
+for screen in "${screens[@]}"; do
+    echo "== $screen"
+    # setprop takes one argument: quote the value for the device's shell.
+    adb shell "setprop debug.deadletter.snapshot '$screen'"
+    adb shell am start -W -S -n "$activity" > /dev/null
+    # Let the first composition, layout and any animations finish.
+    sleep 5
+    adb exec-out screencap -p > "$output/$screen.png"
+done
+adb shell setprop debug.deadletter.snapshot "''"
+adb shell am force-stop "$app_id"
+
+for image in "$output"/*.png; do
+    if [ ! -s "$image" ]; then
+        echo "empty screenshot: $image; the app's log:" >&2
+        adb logcat -d -t 300 >&2 || true
+        exit 1
+    fi
+done
+echo "== ${#screens[@]} snapshots in $output"
 ls -l "$output"

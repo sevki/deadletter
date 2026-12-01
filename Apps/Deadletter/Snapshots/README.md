@@ -4,7 +4,8 @@ The app's screens are snapshot-tested on both platforms in this repository's own
 
 - **What's rendered:** the screens in `Sources/Deadletter/SnapshotScreens.swift` (`SnapshotScreen`). They use fixed sample data (`PreviewData`) and no network client, so each render comes out the same.
 - **iOS:** each screen is rendered with the renderer from [SnapshotPreviews](https://github.com/getsentry/SnapshotPreviews), the open-source library. `Scripts/generate.sh` with `WITH_SNAPSHOT_TESTS=1` adds the `DeadletterSnapshotTests` target (`DeadletterSnapshotTests.swift`), which attaches each image to the test. `Scripts/snapshots.sh` runs it on one pinned simulator (iPhone 17 Pro) and extracts the PNGs. The test calls the renderer directly rather than subclassing SnapshotPreviews' `SnapshotTest`. `SnapshotTest` rotates the window to each preview's orientation first, and iOS 26 refuses that in a test runner without a host app, so every render failed.
-- **Android:** the app is launched on an emulator with `DEADLETTER_SNAPSHOT_SCREEN` set to a screen's name, so `RootView` shows just that screen. `Scripts/generate.sh` with `WITH_ANDROID_SNAPSHOT_TESTS=1` adds the instrumented test that does this for each screen and takes a screenshot (`Android/ScreenSnapshotTest.kt`). CI builds the app and the test for x86_64 on an Apple silicon Mac (Skip builds apps only on macOS). Then `Scripts/android-snapshots.sh` runs them on a Linux runner, on a Pixel 7 emulator (API 34, x86_64) with a fixed status bar, and collects the PNGs. GitHub's Mac runners can't run the emulator.
+- **Android:** `Scripts/android-snapshots.sh` sets the `debug.deadletter.snapshot` system property to a screen's name with adb and launches the app, so `RootView` shows just that screen. It then takes a screenshot, once for each screen. Only `adb shell` or root can set that property. CI builds the debug app for x86_64 on an Apple silicon Mac (Skip builds apps only on macOS). The script then runs on a Linux runner, on a Pixel 7 emulator (API 34, x86_64) with a fixed status bar, and collects the PNGs. GitHub's Mac runners can't run the emulator.
+  - An instrumented test can't do this: Skip's test APK targets a placeholder package instead of the app, so it can't run inside the app's process.
 - **Goldens:** `Goldens/iOS/` and `Goldens/Android/`, committed to git.
 
 ## On a pull request
@@ -19,7 +20,7 @@ The **Snapshots** workflow (`.github/workflows/snapshots.yml`) has one job per p
 
 If the changes are intended, open **Actions → Snapshots → Run workflow**, choose the branch, and run it. Both jobs render the screens on the same simulator and emulator and commit them to that branch as `Goldens/iOS` and `Goldens/Android`. That push doesn't start CI by itself (pushes made with the workflow's own token never do), so re-run the PR's **Snapshots** checks, or push another commit, to see them pass.
 
-To add a screen, add a case to `SnapshotScreen` and its name to the list in `Android/ScreenSnapshotTest.kt`, and optionally a `#Preview` for it in `Previews.swift`. Then run the workflow to record it. Both platforms name each image after the screen, for example `Inbox.png`.
+To add a screen, add a case to `SnapshotScreen` and its name to the list in `Scripts/android-snapshots.sh`, and optionally a `#Preview` for it in `Previews.swift`. Then run the workflow to record it. Both platforms name each image after the screen, for example `Inbox.png`.
 
 ## Notes
 

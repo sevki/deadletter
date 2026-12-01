@@ -6,7 +6,8 @@ name: Snapshots
 #
 # - iOS: a test renders each screen on a pinned simulator with
 #   SnapshotPreviews' renderer.
-# - Android: an instrumented test screenshots each screen on an emulator.
+# - Android: Scripts/android-snapshots.sh launches the app on an emulator
+#   once per screen and screenshots it.
 #
 # On pull requests each job compares, uploads its diffs as an artifact, writes
 # a summary, and fails when anything changed. Run workflow
@@ -71,12 +72,12 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: Apps/Deadletter/Scripts/ci-snapshots.sh commit iOS "$SNAPSHOT_DEVICE"
 
-  # The Android app and its snapshot test are built on an Apple silicon Mac
-  # (Skip builds apps only on macOS) for x86_64, then run on an x86_64
-  # emulator on Linux, which has KVM. GitHub's Apple silicon runners can't
-  # run the emulator, and Skip no longer installs on the Intel ones.
+  # The Android app is built on an Apple silicon Mac (Skip builds apps only
+  # on macOS) for x86_64, then run on an x86_64 emulator on Linux, which has
+  # KVM. GitHub's Apple silicon runners can't run the emulator, and Skip no
+  # longer installs on the Intel ones.
   android-build:
-    name: Build the Android snapshot test
+    name: Build the Android app for the emulator
     runs-on: macos-26
     timeout-minutes: 75
     steps:
@@ -93,22 +94,20 @@ jobs:
         with:
           install-swift-android-sdk: 'true'
 
-      - name: Generate the project with the snapshot test
-        run: WITH_ANDROID_SNAPSHOT_TESTS=1 Apps/Deadletter/Scripts/generate.sh
+      - name: Generate the project
+        run: Apps/Deadletter/Scripts/generate.sh
 
       # Debug builds get native libraries for the host's ABI only unless
       # SKIP_EXPORT_ARCHS says otherwise.
-      - name: Build the app and its test for x86_64
+      - name: Build the app for x86_64
         env:
           SKIP_EXPORT_ARCHS: x86_64
         run: |
-          gradle -p Apps/deadletter-app/Android --no-daemon assembleDebug assembleDebugAndroidTest
+          gradle -p Apps/deadletter-app/Android --no-daemon assembleDebug
           mkdir -p "$RUNNER_TEMP/apks"
           app=$(find Apps/deadletter-app -path '*outputs/apk/debug/*.apk' | head -n 1)
-          test=$(find Apps/deadletter-app -path '*outputs/apk/androidTest/debug/*.apk' | head -n 1)
-          [ -n "$app" ] && [ -n "$test" ] || { find Apps/deadletter-app -name '*.apk'; exit 1; }
+          [ -n "$app" ] || { find Apps/deadletter-app -name '*.apk'; exit 1; }
           cp "$app" "$RUNNER_TEMP/apks/app.apk"
-          cp "$test" "$RUNNER_TEMP/apks/test.apk"
           unzip -l "$RUNNER_TEMP/apks/app.apk" | grep 'lib/' | awk '{print $4}' | cut -d/ -f2 | sort | uniq -c
 
       - uses: actions/upload-artifact@v4
@@ -153,7 +152,7 @@ jobs:
           profile: ${{ env.DEVICE_PROFILE }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: Apps/Deadletter/Scripts/android-snapshots.sh "$RUNNER_TEMP/apks/app.apk" "$RUNNER_TEMP/apks/test.apk" "$RUNNER_TEMP/rendered"
+          script: Apps/Deadletter/Scripts/android-snapshots.sh "$RUNNER_TEMP/apks/app.apk" "$RUNNER_TEMP/rendered"
 
       - name: Compare with the goldens
         if: github.event_name == 'pull_request'

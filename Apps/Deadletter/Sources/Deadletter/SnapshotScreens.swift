@@ -1,16 +1,18 @@
 import Foundation
 import SkipFuseUI
 import DeadletterKit
+#if os(Android)
+import Android
+#endif
 
 // The screens the UI snapshot tests render, on fixed sample data with no
 // client, so each render is the same on every run:
 //
 // - iOS: the DeadletterSnapshotTests target (Snapshots/) renders each with
 //   SnapshotPreviews' renderer. Previews.swift has them as #Previews too.
-// - Android: the app launched with DEADLETTER_SNAPSHOT_SCREEN set to a
-//   screen's name shows just that screen. The instrumented test that
-//   Scripts/generate.sh adds (Snapshots/Android) sets it and screenshots
-//   each one.
+// - Android: Scripts/android-snapshots.sh sets the debug.deadletter.snapshot
+//   system property to each screen's name, launches the app, which then
+//   shows just that screen, and takes a screenshot.
 //
 // The names are the image names, so keep them stable.
 
@@ -46,11 +48,22 @@ enum SnapshotScreen: String, CaseIterable {
         }
     }
 
-    /// The screen the app was asked to show instead of itself. Only a test
-    /// running in the app's own process can set the variable.
+    /// The screen the app was asked to show instead of itself: from the
+    /// DEADLETTER_SNAPSHOT_SCREEN environment variable or, on Android, the
+    /// debug.deadletter.snapshot system property, which only `adb shell`
+    /// (or root) can set.
     static var requested: SnapshotScreen? {
-        guard let value = ProcessInfo.processInfo.environment["DEADLETTER_SNAPSHOT_SCREEN"] else { return nil }
-        return SnapshotScreen(rawValue: value)
+        if let value = ProcessInfo.processInfo.environment["DEADLETTER_SNAPSHOT_SCREEN"] {
+            return SnapshotScreen(rawValue: value)
+        }
+        #if os(Android)
+        var buffer = [CChar](repeating: 0, count: 92) // PROP_VALUE_MAX
+        let length = __system_property_get("debug.deadletter.snapshot", &buffer)
+        if length > 0 {
+            return SnapshotScreen(rawValue: String(cString: buffer))
+        }
+        #endif
+        return nil
     }
 }
 
