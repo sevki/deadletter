@@ -16,7 +16,7 @@ The **Snapshots** workflow (`.github/workflows/snapshots.yml`) renders the previ
 
 ## Updating the goldens
 
-If the changes are intended, open **Actions → Snapshots → Run workflow**, choose the branch, and run it. It renders the snapshots on the same simulator and commits them to that branch as `Goldens/`. That push doesn't re-run CI, so close and reopen the PR or push another commit to re-check it. To add a screen, add a `#Preview` to `Previews.swift`, then run the workflow to record it.
+If the changes are intended, open **Actions → Snapshots → Run workflow**, choose the branch, and run it. It renders the snapshots on the same simulator and commits them to that branch as `Goldens/`. That push doesn't start CI by itself (pushes made with the workflow's own token never do), so re-run the PR's **Snapshots** check, or push another commit, to see it pass. To add a screen, add a `#Preview` to `Previews.swift`, then run the workflow to record it.
 
 ## Notes
 
