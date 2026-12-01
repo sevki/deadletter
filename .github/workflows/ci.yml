@@ -68,6 +68,16 @@ jobs:
         with:
           name: worker
           path: build/worker
+      # jmaplib's CLI, a third-party JMAP client from jmap.io, for the
+      # interoperability test in Tests/e2e (pinned: its output is parsed).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install jmaplib
+        run: |
+          python -m venv "$RUNNER_TEMP/jmaplib"
+          "$RUNNER_TEMP/jmaplib/bin/pip" install --quiet "jmaplib[cli]==3.1.0"
+          echo "JMAP_CLI=$RUNNER_TEMP/jmaplib/bin/jmap" >> "$GITHUB_ENV"
       - run: npm run test:e2e
 
   # The Deploy to Cloudflare button points at the `deploy` branch: Workers

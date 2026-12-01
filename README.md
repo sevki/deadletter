@@ -29,7 +29,7 @@ JMAP client ──HTTPS──▶ /jmap/api ──▶ MailboxObject(account) ─�
 | `Deploy/`, `Scripts/assemble-deploy.sh` | What the `deploy` branch holds besides the built worker: the Deploy to Cloudflare button's prebuilt package. |
 | `Assets/` | The logo, and the square app icon made from it. |
 | `Tests/MailCoreTests`, `Tests/JMAPTests` | Native tests. The JMAP tests run against real SQLite, and `ClientTests` runs DeadletterKit against that server in process. |
-| `Tests/e2e` | Runs the built worker under `wrangler dev`: provisioning, inbound mail, JMAP, uploads, sending, tokens and the web pages. |
+| `Tests/e2e` | Runs the built worker under `wrangler dev`: provisioning, inbound mail, JMAP, uploads, sending, tokens and the web pages, plus interoperability with a third-party client ([jmaplib](https://github.com/frappe/jmaplib)'s CLI, from [jmap.io](https://jmap.io/software/)). |
 
 ## Building and testing
 
@@ -39,6 +39,13 @@ You need Swift 6.4 and the matching Swift SDK for WebAssembly (see [WorkerKit's 
 swift test --build-system native     # MailCore and JMAP, natively
 Scripts/build.sh                     # build/worker/{worker.mjs,WorkerKit.wasm}
 npm ci && npm run test:e2e           # the built worker under wrangler dev
+```
+
+The end-to-end run includes an interoperability test with jmaplib's `jmap` CLI. It signs in, lists, reads, searches, flags, archives, imports, deletes, creates a mailbox, sends with an attachment, and sets a vacation response. It's skipped unless `JMAP_CLI` points at the CLI:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install "jmaplib[cli]==3.1.0"
+JMAP_CLI=$PWD/.venv/bin/jmap npm run test:e2e
 ```
 
 ## Deploying

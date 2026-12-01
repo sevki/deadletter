@@ -3,10 +3,16 @@
 // simulation. Run with `npm run test:e2e`.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { execFile, spawn } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
+
+// A third-party JMAP client for the interoperability test: the CLI of
+// jmaplib (https://github.com/frappe/jmaplib, listed on jmap.io). CI installs
+// a pinned version and sets JMAP_CLI; without it, that test is skipped.
+const JMAP_CLI = process.env.JMAP_CLI;
 
 const PORT = 8000 + Math.floor(Math.random() * 1000);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -223,8 +229,74 @@ test("web pages: sign in, account settings and admin", async () => {
   assert.match(adminPage, /hello@example\.com/);
 });
 
+test("a third-party JMAP client (jmaplib's CLI) can read, file and send mail", { skip: !JMAP_CLI && "set JMAP_CLI to jmaplib's jmap command" }, async () => {
+  // A fresh account, so this test doesn't depend on the others' leftovers.
+  const user = "carol@example.com";
+  assert.equal((await adminCall("POST", "/accounts", { address: user, password: PASSWORD, name: "Carol" })).status, 201);
+  assert.ok((await sendInbound("alice@example.org", user, message("Interop hello", "interop@example.org"))).ok);
+
+  // Its own HOME, so the CLI's config, keyring and listing cache start empty.
+  const home = mkdtempSync(join(tmpdir(), "deadletter-jmaplib-"));
+  const env = {
+    ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_CACHE_HOME: join(home, ".cache"),
+    JMAP_URL: `${BASE}/.well-known/jmap`, JMAP_USER: user, JMAP_PASSWORD: PASSWORD, NO_COLOR: "1", COLUMNS: "200",
+  };
+  const run = promisify(execFile);
+  const jmap = async (...args) => {
+    try {
+      return (await run(JMAP_CLI, ["--no-keyring", "--quiet", "--yes", ...args], { env, timeout: 60_000 })).stdout;
+    } catch (error) {
+      throw new Error(`jmap ${args.join(" ")} failed (${error.code}):\n${error.stdout}\n${error.stderr}`);
+    }
+  };
+
+  assert.match(await jmap("server", "echo"), /"ping": "jmap"/);
+  const conformance = await jmap("server", "conformance");
+  for (const urn of ["core", "mail", "submission", "vacationresponse"]) {
+    assert.match(conformance, new RegExp(`urn:ietf:params:jmap:${urn}\\tsupported`), conformance);
+  }
+
+  assert.match(await jmap("mailbox", "list"), /^Inbox\tinbox\t1\t1\t/m);
+  assert.match(await jmap("mail", "list"), /^1\tN\t.*\tAlice\tInterop hello\t/m);
+  assert.match(await jmap("mail", "read", "1"), /Subject: Interop hello[\s\S]*Hello from the e2e test/);
+  assert.match(await jmap("mail", "search", "Interop"), /Interop hello/);
+
+  // Keywords and moves: flagged and read, then archived out of the Inbox.
+  await jmap("mail", "flag", "1");
+  await jmap("mail", "seen", "1");
+  assert.match(await jmap("mail", "list"), /^1\t\*\t.*Interop hello/m);
+  await jmap("mail", "archive", "1");
+  assert.doesNotMatch(await jmap("mail", "list"), /Interop hello/);
+  assert.match(await jmap("mail", "list", "--in", "Archive"), /Interop hello/);
+
+  // Sending: an upload, Email/set and EmailSubmission/set, filed in Sent.
+  const attachment = join(home, "notes.txt");
+  writeFileSync(attachment, "interop notes\n");
+  await jmap("send", "--to", "bob@example.net", "--subject", "Interop send", "--body", "Sent by jmaplib.", "--attach", attachment);
+  assert.match(await jmap("mail", "list", "--in", "Sent"), /bob@example\.net\tInterop send/);
+  assert.match(await jmap("mail", "read", "1"), /Sent by jmaplib\.[\s\S]*notes\.txt \(text\/plain/);
+
+  // Importing a message file, and deleting to Trash and then for good.
+  const eml = join(home, "imported.eml");
+  writeFileSync(eml, "From: Dave <dave@example.org>\r\nTo: carol@example.com\r\nSubject: Imported by jmaplib\r\nMessage-ID: <imp@example.org>\r\n\r\nImported.\r\n");
+  await jmap("mail", "import", eml);
+  assert.match(await jmap("mail", "list"), /^1\t.*Imported by jmaplib/m);
+  await jmap("mail", "delete", "1");
+  assert.match(await jmap("mail", "list", "--in", "Trash"), /Imported by jmaplib/);
+  await jmap("mail", "delete", "--permanent", "1");
+  assert.doesNotMatch(await jmap("mail", "list", "--in", "Trash"), /Imported by jmaplib/);
+
+  await jmap("mailbox", "create", "Projects");
+  assert.match(await jmap("mailbox", "list"), /^Projects\t\t0\t0\t/m);
+
+  await jmap("vacation", "set", "--subject", "Away", "--body", "Back Monday");
+  await jmap("vacation", "enable");
+  assert.match(await jmap("vacation", "show"), /enabled\tyes[\s\S]*subject\tAway/);
+});
+
 test("deleting an account removes its mail and credentials", async () => {
   assert.equal((await adminCall("DELETE", "/accounts/jane@example.com")).status, 204);
   assert.equal((await fetch(`${BASE}/jmap/session`, { headers: jane })).status, 401);
-  assert.equal((await adminCall("GET", "/accounts")).body.length, 0);
+  const remaining = (await adminCall("GET", "/accounts")).body.map((account) => account.address);
+  assert.ok(!remaining.includes("jane@example.com"), remaining.join(", "));
 });
